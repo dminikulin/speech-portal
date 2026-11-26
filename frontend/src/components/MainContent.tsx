@@ -1,4 +1,4 @@
-import { AudioLines, EllipsisVertical } from "lucide-react"
+import { AudioLines, EllipsisVertical, Loader2 } from "lucide-react"
 import {
   Empty,
   EmptyDescription,
@@ -33,11 +33,15 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "./ui/alert-dialog"
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import type { DragEvent as ReactDragEvent } from "react"
 import TranscribedText from "./TranscribedText"
 import type { AudioFileItem } from "@/types/AudioFileItem"
-import { deleteAudioFile, fetchUploadedFiles } from "@/services/files"
+import {
+  deleteAudioFile,
+  fetchUploadedFiles,
+  searchUserTranscripts,
+} from "@/services/files"
 import { useAuth } from "@/hooks/useAuth"
 import { formatDate, formatFileSize } from "@/utils/tableFormatter"
 import { toast } from "./ui/toast"
@@ -47,6 +51,7 @@ import {
 } from "@/services/notifications"
 import { getSignalRConnection } from "@/services/signalR"
 import { cn } from "cn"
+import { Input } from "./ui/input"
 
 export default function MainContent() {
   const { user } = useAuth()
@@ -63,6 +68,10 @@ export default function MainContent() {
   const previousStatuses = useRef(new Map<string, AudioFileItem["status"]>())
 
   const clearDroppedFile = useCallback(() => setDroppedFile(null), [])
+
+  const [searchQuery, setSearchQuery] = useState("")
+  const [keywordMatches, setKeywordMatches] = useState(() => new Map())
+  const [isSearching, setIsSearching] = useState(false)
 
   const handleFileDragOver = (event: ReactDragEvent<HTMLElement>) => {
     if (!Array.from(event.dataTransfer.types).includes("Files")) return
@@ -155,6 +164,42 @@ export default function MainContent() {
     }
   }, [])
 
+  useEffect(() => {
+    const trimmed = searchQuery.trim()
+    if (!userId || trimmed.length < 3) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setKeywordMatches(new Map())
+      setIsSearching(false)
+      return
+    }
+
+    let cancelled = false
+    setIsSearching(true)
+    setKeywordMatches(new Map())
+
+    const timer = setTimeout(async () => {
+      try {
+        const matches = await searchUserTranscripts(userId, trimmed)
+        if (cancelled) return
+
+        const map = new Map<string, string>()
+        for (const m of matches) {
+          map.set(m.jsonPath, m.snippet || "")
+        }
+        setKeywordMatches(map)
+      } catch (err) {
+        if (!cancelled) console.error("Transcript search error:", err)
+      } finally {
+        if (!cancelled) setIsSearching(false)
+      }
+    }, 300)
+
+    return () => {
+      cancelled = true
+      clearTimeout(timer)
+    }
+  }, [searchQuery, userId])
+
   const handleUploaded = useCallback(
     async (blobPath: string, status: NonNullable<AudioFileItem["status"]>) => {
       if (!userId) return
@@ -192,6 +237,18 @@ export default function MainContent() {
     },
     [userId]
   )
+
+  const displayedFiles = useMemo(() => {
+    const trimmed = searchQuery.trim().toLowerCase()
+    if (trimmed.length < 3) return files
+
+    return files.filter((file) => {
+      const matchesName = file.name.toLowerCase().includes(trimmed)
+      const expectedJsonPath = file.blobPath.replace(/\.[^/.]+$/, ".json")
+      const matchesContent = keywordMatches.has(expectedJsonPath)
+      return matchesName || matchesContent
+    })
+  }, [files, searchQuery, keywordMatches])
 
   useEffect(() => {
     // Ask for permission when the user enters the main screen
@@ -289,6 +346,14 @@ export default function MainContent() {
       </div>
     ) : null
 
+  const formatSafeSnippet = (rawSnippet: string) =>
+    rawSnippet
+      .replace(/&/g, "&")
+      .replace(/</g, "<")
+      .replace(/>/g, ">")
+      .replace(/<mark>/g, "<mark>")
+      .replace(/<\/mark>/g, "</mark>")
+
   return (
     <main
       className="flex min-h-0 min-w-[75%] flex-1 flex-col items-center bg-zinc-50"
@@ -296,13 +361,28 @@ export default function MainContent() {
       onDragLeave={handleFileDragLeave}
       onDrop={handleFileDrop}
     >
-      <div className="my-5 flex w-full items-center gap-3">
+      <div className="my-5 flex w-full items-center justify-center gap-3">
         <NewFileForm
           className="self-start"
           onUploaded={handleUploaded}
           droppedFile={droppedFile}
           onDroppedFileHandled={clearDroppedFile}
         ></NewFileForm>
+        <div className="relative w-full max-w-md">
+          <Input
+            type="search"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") setSearchQuery("")
+            }}
+            placeholder="Search files or spoken keywords..."
+            className="bg-white"
+          />
+          {isSearching && (
+            <Loader2 className="pointer-events-none absolute top-1/2 right-2.5 h-4 w-4 -translate-y-1/2 animate-spin text-zinc-400" />
+          )}
+        </div>
       </div>
       {loading ? (
         <div className="relative m-5 flex min-h-0 w-full flex-1 items-center justify-center">
@@ -347,60 +427,89 @@ export default function MainContent() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {files.map((file) => {
-                    const isSelected = selectedFile === file
-                    return (
-                      <TableRow
-                        key={file.url}
-                        onClick={() => handleRowClick(file)}
-                        className={`cursor-pointer transition-colors ${
-                          isSelected ? "bg-zinc-100/80 font-medium" : ""
-                        }`}
+                  {displayedFiles.length === 0 ? (
+                    <TableRow>
+                      <TableCell
+                        colSpan={5}
+                        className="py-12 text-center text-sm text-muted-foreground"
                       >
-                        <TableCell className="font-mono text-lg">
-                          {file.name}
-                        </TableCell>
-                        <TableCell className="font-light">
-                          {formatDate(file.createdOn)}
-                        </TableCell>
-                        <TableCell className="font-light">
-                          {formatFileSize(file.size)}
-                        </TableCell>
-                        <TableCell>
-                          {file.status && (
-                            <Badge
-                              variant={
-                                file.status === "Transcribed"
-                                  ? "default"
-                                  : file.status === "Transcribing"
-                                    ? "secondary"
-                                    : "outline"
-                              }
-                            >
-                              {file.status}
-                            </Badge>
-                          )}
-                        </TableCell>
-                        <TableCell onClick={(e) => e.stopPropagation()}>
-                          <DropdownMenu>
-                            <DropdownMenuTrigger
-                              render={
-                                <EllipsisVertical className="rounded-full hover:bg-zinc-300 hover:text-zinc-500"></EllipsisVertical>
-                              }
-                            ></DropdownMenuTrigger>
-                            <DropdownMenuContent className="w-48" align="end">
-                              <DropdownMenuItem
-                                className="text-red-400"
-                                onClick={() => setFileToDelete(file)}
+                        {isSearching
+                          ? "Searching transcripts..."
+                          : `No files or transcripts matching "${searchQuery.trim()}"`}
+                      </TableCell>
+                    </TableRow>
+                  ) : (
+                    displayedFiles.map((file) => {
+                      const isSelected = selectedFile === file
+                      const expectedJsonPath = file.blobPath.replace(
+                        /\.[^/.]+$/,
+                        ".json"
+                      )
+                      const snippet = searchQuery.trim()
+                        ? keywordMatches.get(expectedJsonPath)
+                        : undefined
+
+                      return (
+                        <TableRow
+                          key={file.url}
+                          onClick={() => handleRowClick(file)}
+                          className={`cursor-pointer transition-colors ${
+                            isSelected ? "bg-zinc-100/80 font-medium" : ""
+                          }`}
+                        >
+                          <TableCell className="font-mono text-lg">
+                            <div>{file.name}</div>
+                            {snippet && (
+                              <p
+                                className="mt-0.5 line-clamp-1 font-sans text-xs font-normal text-zinc-500 [&>mark]:rounded [&>mark]:bg-yellow-200 [&>mark]:px-0.5 [&>mark]:text-zinc-900"
+                                dangerouslySetInnerHTML={{
+                                  __html: `...${formatSafeSnippet(snippet)}...`,
+                                }}
+                              />
+                            )}
+                          </TableCell>
+                          <TableCell className="font-light">
+                            {formatDate(file.createdOn)}
+                          </TableCell>
+                          <TableCell className="font-light">
+                            {formatFileSize(file.size)}
+                          </TableCell>
+                          <TableCell>
+                            {file.status && (
+                              <Badge
+                                variant={
+                                  file.status === "Transcribed"
+                                    ? "default"
+                                    : file.status === "Transcribing"
+                                      ? "secondary"
+                                      : "outline"
+                                }
                               >
-                                Delete file
-                              </DropdownMenuItem>
-                            </DropdownMenuContent>
-                          </DropdownMenu>
-                        </TableCell>
-                      </TableRow>
-                    )
-                  })}
+                                {file.status}
+                              </Badge>
+                            )}
+                          </TableCell>
+                          <TableCell onClick={(e) => e.stopPropagation()}>
+                            <DropdownMenu>
+                              <DropdownMenuTrigger
+                                render={
+                                  <EllipsisVertical className="rounded-full hover:bg-zinc-300 hover:text-zinc-500"></EllipsisVertical>
+                                }
+                              ></DropdownMenuTrigger>
+                              <DropdownMenuContent className="w-48" align="end">
+                                <DropdownMenuItem
+                                  className="text-red-400 hover:text-zinc-400"
+                                  onClick={() => setFileToDelete(file)}
+                                >
+                                  Delete file
+                                </DropdownMenuItem>
+                              </DropdownMenuContent>
+                            </DropdownMenu>
+                          </TableCell>
+                        </TableRow>
+                      )
+                    })
+                  )}
                 </TableBody>
               </Table>
             </ScrollArea>

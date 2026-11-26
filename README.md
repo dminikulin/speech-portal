@@ -9,6 +9,9 @@ How it works:
 3. The transcription job for the file will be started automatically. You can view the file and its transcription status in the file list.
 4. After the transcription job finishes, you'll get a browser notification and you can view the transcript by clicking on the file.
 5. When viewing the transcript, you can export it as `.txt`, `.md` or `.pdf` file or redo transcription if the result doesn't satisfy you.
+6. You can summarize transcripts thanks to Azure Foundry AI services and. Transcript summaries are saved alongside original trascripts and are able to be exported.
+7. You can search in transcripts for certain words. You can also search transcripts by the words in their content and their names.
+8. You can translate transcripts to English, Lithuanian, Polish and German. You can also export translated transcripts.
 
 **NOTE**: This project is a proof-of-concept and mostly relies on free Azure services, so the transcription results might not be ideal or on the level of production.
 
@@ -18,6 +21,7 @@ How it works:
 - File upload and deletion;
 - File transcriptions;
 - Transcription status;
+- Translation and summarisation;
 
 **What is NOT managed by Azure?**
 

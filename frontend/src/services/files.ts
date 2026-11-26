@@ -1,4 +1,10 @@
 import type { AudioFileItem } from "@/types/AudioFileItem"
+import type { SearchMatch } from "@/types/SearchMatch"
+
+interface TranscriptPayload {
+  text: string
+  summary: string | null
+}
 
 const RAW_BASE_URL =
   import.meta.env.VITE_API_URL ||
@@ -15,7 +21,9 @@ export const fetchUploadedFiles = async (
   if (!res.ok) {
     const errorData = await res.json().catch(() => ({}))
     throw new Error(
-      errorData.error || `Failed to fetch files (Status: ${res.status})`
+      errorData.error ||
+        errorData.message ||
+        `Failed to load transcript (${res.status})`
     )
   }
 
@@ -57,7 +65,7 @@ export async function deleteAudioFile(
 export const fetchTranscript = async (
   blobPath: string,
   userId: string
-): Promise<string | null> => {
+): Promise<TranscriptPayload | null> => {
   const query = new URLSearchParams({
     userId,
     blobPath,
@@ -66,7 +74,6 @@ export const fetchTranscript = async (
   const url = `${cleanBase}/api/transcriptions/get?${query}`
   const res = await fetch(url)
 
-  // 202 Accepted means transcription is still running / pending
   if (res.status === 202) {
     return null
   }
@@ -79,9 +86,13 @@ export const fetchTranscript = async (
   }
 
   const data = await res.json()
+  const text = data.text || data.transcriptionText || data.transcript || null
+  if (!text) return null
 
-  // Support whichever property name getTranscript.ts sends back
-  return data.text || data.transcriptionText || data.transcript || null
+  return {
+    text,
+    summary: typeof data.summary === "string" ? data.summary : null,
+  }
 }
 
 export async function retryTranscription(
@@ -98,4 +109,58 @@ export async function retryTranscription(
     const errorData = await res.json().catch(() => ({}))
     throw new Error(errorData.error || "Failed to restart transcription.")
   }
+}
+
+export async function searchUserTranscripts(
+  userId: string,
+  query: string
+): Promise<SearchMatch[]> {
+  const params = new URLSearchParams({ userId, q: query }).toString()
+  const res = await fetch(`${cleanBase}/api/search?${params}`)
+
+  if (!res.ok) {
+    const errorData = await res.json().catch(() => ({}))
+    throw new Error(errorData.error || `Search failed (${res.status})`)
+  }
+
+  const data = await res.json()
+  return Array.isArray(data.matches) ? data.matches : []
+}
+
+export async function translateTranscript(
+  text: string,
+  targetLang: string
+): Promise<{ translatedText: string; detectedLanguage?: string }> {
+  const res = await fetch(`${cleanBase}/api/transcriptions/translate`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ text, targetLang }),
+  })
+
+  if (!res.ok) {
+    const errorData = await res.json().catch(() => ({}))
+    throw new Error(errorData.error || `Translation failed (${res.status})`)
+  }
+
+  return res.json()
+}
+
+export async function summarizeTranscript(
+  text: string,
+  userId?: string,
+  blobPath?: string
+): Promise<string> {
+  const res = await fetch(`${cleanBase}/api/transcriptions/summarize`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ text, userId, blobPath }),
+  })
+
+  if (!res.ok) {
+    const errorData = await res.json().catch(() => ({}))
+    throw new Error(errorData.error || `Summarization failed (${res.status})`)
+  }
+
+  const data = await res.json()
+  return data.summary || ""
 }

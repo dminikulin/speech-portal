@@ -103,9 +103,10 @@ export async function getTranscript(
     .trim()
     .toLowerCase()
     .replace(/[^a-z0-9_-]/g, '-');
-  const normalizedBlobPath = blobPath.includes('/')
-    ? blobPath
-    : `${sanitizedUserId}/${blobPath}`;
+  const cleanBlobPath = blobPath.trim().replace(/^\/+/, '');
+  const normalizedBlobPath = cleanBlobPath.includes('/')
+    ? cleanBlobPath
+    : `${sanitizedUserId}/${cleanBlobPath}`;
 
   if (!normalizedBlobPath.startsWith(`${sanitizedUserId}/`)) {
     return {
@@ -117,6 +118,7 @@ export async function getTranscript(
 
   const rawFileName = normalizedBlobPath.split('/').pop() || '';
   const baseName = rawFileName.replace(/\.[^/.]+$/, '');
+  const originalBaseName = baseName.replace(/^\d+-/, '');
 
   const credential = new StorageSharedKeyCredential(accountName, accountKey);
   const blobServiceClient = new BlobServiceClient(
@@ -142,7 +144,10 @@ export async function getTranscript(
       return {
         status: 200,
         headers: { 'Content-Type': 'application/json' },
-        jsonBody: { text: combinedText },
+        jsonBody: {
+          text: combinedText,
+          summary: typeof parsed?.summary === 'string' ? parsed.summary : null,
+        },
       };
     }
 
@@ -179,7 +184,8 @@ export async function getTranscript(
 
           if (
             src.includes(baseName) ||
-            src.includes(encodeURIComponent(baseName)) ||
+            src.includes(originalBaseName) ||
+            src.includes(encodeURIComponent(originalBaseName)) ||
             blob.name.includes(baseName)
           ) {
             const combinedText = formatTranscriptWithParagraphs(parsed);
@@ -187,7 +193,11 @@ export async function getTranscript(
             return {
               status: 200,
               headers: { 'Content-Type': 'application/json' },
-              jsonBody: { text: combinedText },
+              jsonBody: {
+                text: combinedText,
+                summary:
+                  typeof parsed?.summary === 'string' ? parsed.summary : null,
+              },
             };
           }
         } catch {

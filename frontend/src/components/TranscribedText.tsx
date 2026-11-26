@@ -1,4 +1,11 @@
-import { Check, Copy, Download, FileText } from "lucide-react"
+import {
+  Check,
+  Copy,
+  Download,
+  EllipsisVertical,
+  FileText,
+  Loader2,
+} from "lucide-react"
 import jsPDF from "jspdf"
 import { Button } from "./ui/button"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "./ui/dialog"
@@ -16,11 +23,26 @@ import {
   DropdownMenuContent,
   DropdownMenuGroup,
   DropdownMenuItem,
+  DropdownMenuPortal,
+  DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "./ui/dropdown-menu"
 import type { AudioFileItem } from "@/types/AudioFileItem"
-import { fetchTranscript, retryTranscription } from "@/services/files"
+import {
+  fetchTranscript,
+  retryTranscription,
+  summarizeTranscript,
+  translateTranscript,
+} from "@/services/files"
 import { useAuth } from "@/hooks/useAuth"
+import { Input } from "./ui/input"
+import { Field } from "./ui/field"
+import { ButtonGroup } from "./ui/button-group"
+import { Tabs, TabsList, TabsTrigger } from "./ui/tabs"
+import { toast } from "./ui/toast"
 
 interface TranscribedTextProps {
   file: AudioFileItem | null
@@ -49,6 +71,27 @@ export default function TranscribedText({
   const pollTimerRef = useRef<ReturnType<typeof setInterval> | null>(null)
   const isRedoingRef = useRef(false)
 
+  const [searchQuery, setSearchQuery] = useState("")
+  const [activeMatchIndex, setActiveMatchIndex] = useState(0)
+  const matchRefs = useRef<(HTMLElement | null)[]>([])
+
+  const [isSummaryShown, setIsSummaryShown] = useState(false)
+  const [summaryText, setSummaryText] = useState<string | null>(null)
+  const [isSummarizing, setIsSummarizing] = useState(false)
+  const [translatedText, setTranslatedText] = useState<string | null>(null)
+  const [translatedSummary, setTranslatedSummary] = useState<string | null>(
+    null
+  )
+  const [targetLangLabel, setTargetLangLabel] = useState<string | null>(null)
+  const [isTranslating, setIsTranslating] = useState(false)
+
+  const TRANSLATE_LANGUAGES = [
+    { code: "en", label: "English" },
+    { code: "lt", label: "Lithuanian" },
+    { code: "de", label: "German" },
+    { code: "pl", label: "Polish" },
+  ]
+
   // Clear timers on unmount
   useEffect(() => {
     return () => {
@@ -56,25 +99,66 @@ export default function TranscribedText({
     }
   }, [])
 
+  useEffect(() => {
+    if (!open || !file?.blobPath) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setSearchQuery("")
+      setActiveMatchIndex(0)
+      setIsSummaryShown(false)
+      setSummaryText(null)
+      setIsSummarizing(false)
+      setTranslatedText(null)
+      setTranslatedSummary(null)
+      setTargetLangLabel(null)
+      setIsTranslating(false)
+    }
+  }, [open, file?.blobPath])
+
+  const activeTranscript = translatedText ?? transcriptionText
+  const activeSummary = translatedSummary ?? summaryText
+  const activeText = isSummaryShown ? activeSummary : activeTranscript
+
+  const trimmedQuery = searchQuery.trim()
+
+  const textSegments = (() => {
+    if (!activeText || !trimmedQuery) return null
+    const escaped = trimmedQuery.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+    const regex = new RegExp(`(${escaped})`, "gi")
+    return activeText.split(regex)
+  })()
+
+  const totalMatches = textSegments ? Math.floor(textSegments.length / 2) : 0
+
+  useEffect(() => {
+    if (totalMatches === 0) return
+    const el = matchRefs.current[activeMatchIndex]
+    el?.scrollIntoView({ behavior: "smooth", block: "center" })
+  }, [activeMatchIndex, totalMatches])
+
+  const handleNextMatch = () => {
+    if (totalMatches === 0) return
+    setActiveMatchIndex((prev) => (prev + 1) % totalMatches)
+  }
+
+  const handlePrevMatch = () => {
+    if (totalMatches === 0) return
+    setActiveMatchIndex((prev) => (prev - 1 + totalMatches) % totalMatches)
+  }
+
   // Polling helper while Running
   const startPollingForCompletion = useCallback(
     (blobPath: string, userId: string) => {
       if (pollTimerRef.current) clearInterval(pollTimerRef.current)
 
-      let attempts = 0
       pollTimerRef.current = setInterval(async () => {
-        attempts++
         try {
-          const text = await fetchTranscript(blobPath, userId)
-          if (text) {
+          const result = await fetchTranscript(blobPath, userId)
+          if (result) {
             isRedoingRef.current = false
-            setTranscriptionText(text)
+            setTranscriptionText(result.text)
+            setSummaryText(result.summary)
             setStatus("Succeeded")
             onSuccess?.()
-            if (pollTimerRef.current) clearInterval(pollTimerRef.current)
-          } else if (attempts > 120) {
-            setStatus("Failed")
-            setErrorMsg("Transcription timed out. Please try again.")
             if (pollTimerRef.current) clearInterval(pollTimerRef.current)
           }
         } catch {
@@ -113,11 +197,12 @@ export default function TranscribedText({
         setErrorMsg(null)
       }
       try {
-        const text = await fetchTranscript(blobPath, userId)
+        const result = await fetchTranscript(blobPath, userId)
         if (!isMounted) return
 
-        if (text) {
-          setTranscriptionText(text)
+        if (result) {
+          setTranscriptionText(result.text)
+          setSummaryText(result.summary)
           setStatus("Succeeded")
         } else {
           setTranscriptionText(null)
@@ -160,10 +245,10 @@ export default function TranscribedText({
 
   const handleCopy = async (e: React.MouseEvent<HTMLButtonElement>) => {
     e.currentTarget.blur()
-    if (!transcriptionText) return
+    if (!activeText) return
 
     try {
-      await navigator.clipboard.writeText(transcriptionText)
+      await navigator.clipboard.writeText(activeText)
       setCopied(true)
       setTooltipOpen(true)
       setTimeout(() => {
@@ -176,12 +261,12 @@ export default function TranscribedText({
   }
 
   const handleExport = async (format: "txt" | "md" | "pdf") => {
-    if (!transcriptionText || !file) return
-
+    if (!activeText || !file) return
     const cleanBaseName = file.name.replace(/\.[^/.]+$/, "")
+    const suffix = isSummaryShown ? "-summary" : ""
 
     if (format === "txt" || format === "md") {
-      const blob = new Blob([transcriptionText], {
+      const blob = new Blob([activeText], {
         type: "text/plain;charset=utf-8",
       })
       const link = document.createElement("a")
@@ -251,7 +336,7 @@ export default function TranscribedText({
       doc.setFontSize(11)
       doc.setTextColor(30, 30, 30)
 
-      const paragraphs = transcriptionText.split("\n\n")
+      const paragraphs = activeText.split("\n\n")
       let cursorY = 43
 
       for (const para of paragraphs) {
@@ -272,7 +357,7 @@ export default function TranscribedText({
         cursorY += 5
       }
 
-      doc.save(`${cleanBaseName}-transcript.pdf`)
+      doc.save(`${cleanBaseName}${suffix}.pdf`)
     }
   }
 
@@ -295,6 +380,87 @@ export default function TranscribedText({
         err instanceof Error ? err.message : "Failed to restart transcription."
       )
     }
+  }
+
+  const handleSummarize = async () => {
+    if (!transcriptionText || isSummarizing) return
+
+    // If already generated, just switch to the Summary tab
+    if (summaryText) {
+      setIsSummaryShown(true)
+      setActiveMatchIndex(0)
+      return
+    }
+
+    setIsSummarizing(true)
+    try {
+      const summary = await summarizeTranscript(
+        transcriptionText,
+        user?.id,
+        file?.blobPath
+      )
+      setSummaryText(summary)
+      setIsSummaryShown(true)
+      setActiveMatchIndex(0)
+
+      // If a translation is currently active, also translate the new summary
+      if (targetLangLabel) {
+        const lang = TRANSLATE_LANGUAGES.find(
+          (l) => l.label === targetLangLabel
+        )
+        if (lang) {
+          const res = await translateTranscript(summary, lang.code)
+          setTranslatedSummary(res.translatedText)
+        }
+      }
+    } catch (err) {
+      toast.add({
+        type: "error",
+        description:
+          err instanceof Error
+            ? err.message
+            : "Failed to summarize transcript.",
+      })
+    } finally {
+      setIsSummarizing(false)
+    }
+  }
+
+  const handleTranslate = async (langCode: string, langLabel: string) => {
+    if (!transcriptionText || isTranslating) return
+
+    setIsTranslating(true)
+    try {
+      const transcriptRes = await translateTranscript(
+        transcriptionText,
+        langCode
+      )
+      setTranslatedText(transcriptRes.translatedText)
+      setTargetLangLabel(langLabel)
+      setActiveMatchIndex(0)
+
+      if (summaryText) {
+        const summaryRes = await translateTranscript(summaryText, langCode)
+        setTranslatedSummary(summaryRes.translatedText)
+      }
+    } catch (err) {
+      toast.add({
+        type: "error",
+        description:
+          err instanceof Error
+            ? err.message
+            : "Failed to translate transcript.",
+      })
+    } finally {
+      setIsTranslating(false)
+    }
+  }
+
+  const handleShowOriginal = () => {
+    setTranslatedText(null)
+    setTranslatedSummary(null)
+    setTargetLangLabel(null)
+    setActiveMatchIndex(0)
   }
 
   if (!file) return null
@@ -327,7 +493,86 @@ export default function TranscribedText({
           )}
 
           {!loading && status === "Succeeded" && transcriptionText && (
-            <div className="grid min-h-0 grid-rows-[minmax(0,1fr)_auto] gap-3">
+            <div className="grid min-h-0 grid-rows-[auto_auto_minmax(0,1fr)_auto] gap-2">
+              <Tabs
+                className="w-full items-center"
+                value={isSummaryShown ? "summary" : "full"}
+                defaultValue="full"
+                onValueChange={(val) => {
+                  setIsSummaryShown(val === "summary")
+                  setActiveMatchIndex(0)
+                }}
+              >
+                <TabsList variant="line">
+                  <TabsTrigger value="full">
+                    Full transcript
+                    {targetLangLabel ? ` (${targetLangLabel})` : ""}
+                  </TabsTrigger>
+                  <TabsTrigger
+                    value="summary"
+                    disabled={!summaryText && !isSummarizing}
+                  >
+                    {isSummarizing ? "Summarizing..." : "Summary"}
+                  </TabsTrigger>
+                </TabsList>
+              </Tabs>
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  handleNextMatch()
+                }}
+              >
+                <Field>
+                  <ButtonGroup className="w-full *:focus-visible:ring-inset">
+                    <Input
+                      value={searchQuery}
+                      onChange={(e) => {
+                        setSearchQuery(e.target.value)
+                        setActiveMatchIndex(0)
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" && e.shiftKey) {
+                          e.preventDefault()
+                          handlePrevMatch()
+                        }
+                      }}
+                      placeholder="Search in the transcript..."
+                    />
+                    {trimmedQuery && (
+                      <span className="flex items-center border-y bg-zinc-50 px-2.5 text-xs whitespace-nowrap text-zinc-500">
+                        {totalMatches > 0
+                          ? `${activeMatchIndex + 1} of ${totalMatches}`
+                          : "0 matches"}
+                      </span>
+                    )}
+                    {totalMatches > 1 && (
+                      <>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="default"
+                          onClick={handlePrevMatch}
+                          aria-label="Previous match"
+                        >
+                          ↑
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="default"
+                          onClick={handleNextMatch}
+                          aria-label="Next match"
+                        >
+                          ↓
+                        </Button>
+                      </>
+                    )}
+                    <Button type="submit" variant="outline">
+                      Search
+                    </Button>
+                  </ButtonGroup>
+                </Field>
+              </form>
               <div className="group relative min-h-0">
                 <div className="absolute top-2 right-4 z-10">
                   <TooltipProvider>
@@ -361,9 +606,45 @@ export default function TranscribedText({
                   </TooltipProvider>
                 </div>
                 <div className="h-full min-h-0 overflow-y-auto rounded-md border bg-zinc-50/50 p-4">
-                  <p className="text-sm leading-relaxed font-light break-words whitespace-pre-wrap text-zinc-800">
-                    {transcriptionText}
-                  </p>
+                  {isTranslating || (isSummaryShown && isSummarizing) ? (
+                    <div className="flex h-full items-center justify-center gap-2 text-sm text-zinc-500">
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      <span>
+                        {isTranslating
+                          ? "Translating..."
+                          : "Generating summary..."}
+                      </span>
+                    </div>
+                  ) : (
+                    <p className="text-sm leading-relaxed font-light break-words whitespace-pre-wrap text-zinc-800">
+                      {textSegments
+                        ? textSegments.map((part, idx) => {
+                            const isMatch = idx % 2 === 1
+                            if (!isMatch) return <span key={idx}>{part}</span>
+
+                            const matchIdx = Math.floor(idx / 2)
+                            const isActive = matchIdx === activeMatchIndex
+
+                            return (
+                              <mark
+                                key={idx}
+                                ref={(el) => {
+                                  matchRefs.current[matchIdx] = el
+                                }}
+                                className={cn(
+                                  "rounded px-0.5 transition-colors",
+                                  isActive
+                                    ? "bg-amber-300/50 font-normal text-zinc-950 ring-1 ring-amber-500"
+                                    : "bg-yellow-200/80 text-zinc-900"
+                                )}
+                              >
+                                {part}
+                              </mark>
+                            )
+                          })
+                        : activeText}
+                    </p>
+                  )}
                 </div>
               </div>
 
@@ -391,14 +672,68 @@ export default function TranscribedText({
                   </DropdownMenuContent>
                 </DropdownMenu>
 
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={handleRedoTranscribe}
-                  className="text-xs text-zinc-500 hover:text-zinc-800"
-                >
-                  Redo transcription
-                </Button>
+                <DropdownMenu>
+                  <DropdownMenuTrigger
+                    render={
+                      <Button variant="outline" size="sm" className="gap-2">
+                        Options <EllipsisVertical className="h-4 w-4" />
+                      </Button>
+                    }
+                  />
+                  <DropdownMenuContent className="w-48" align="start">
+                    <DropdownMenuGroup>
+                      <DropdownMenuItem
+                        onClick={handleRedoTranscribe}
+                        className="text-zinc-800 hover:text-zinc-400"
+                      >
+                        Redo transcription
+                      </DropdownMenuItem>
+                      <DropdownMenuSub>
+                        <DropdownMenuSubTrigger className="text-zinc-800 hover:text-zinc-400">
+                          Translate
+                        </DropdownMenuSubTrigger>
+                        <DropdownMenuPortal>
+                          <DropdownMenuSubContent className="w-40">
+                            {targetLangLabel && (
+                              <>
+                                <DropdownMenuItem onClick={handleShowOriginal}>
+                                  Original language
+                                </DropdownMenuItem>
+                                <DropdownMenuSeparator />
+                              </>
+                            )}
+                            {TRANSLATE_LANGUAGES.map((lang) => (
+                              <DropdownMenuItem
+                                key={lang.code}
+                                onClick={() =>
+                                  handleTranslate(lang.code, lang.label)
+                                }
+                              >
+                                {lang.label}
+                                {targetLangLabel === lang.label && (
+                                  <Check className="ml-auto h-3.5 w-3.5" />
+                                )}
+                              </DropdownMenuItem>
+                            ))}
+                          </DropdownMenuSubContent>
+                        </DropdownMenuPortal>
+                      </DropdownMenuSub>
+                      <DropdownMenuItem
+                        onClick={handleSummarize}
+                        disabled={isSummarizing}
+                        className="text-zinc-800 hover:text-zinc-400"
+                      >
+                        {isSummarizing ? "Summarizing..." : "Summarize"}
+                      </DropdownMenuItem>
+                    </DropdownMenuGroup>
+                    <DropdownMenuSeparator></DropdownMenuSeparator>
+                    <DropdownMenuGroup>
+                      <DropdownMenuItem className="text-red-400 hover:text-zinc-400">
+                        Delete file
+                      </DropdownMenuItem>
+                    </DropdownMenuGroup>
+                  </DropdownMenuContent>
+                </DropdownMenu>
               </div>
             </div>
           )}
