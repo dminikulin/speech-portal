@@ -16,7 +16,7 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "./ui/tooltip"
-import { useCallback, useEffect, useState, useRef } from "react"
+import { useCallback, useEffect, useState, useRef, useMemo } from "react"
 import { cn } from "cn"
 import {
   DropdownMenu,
@@ -84,6 +84,7 @@ export default function TranscribedText({
   )
   const [targetLangLabel, setTargetLangLabel] = useState<string | null>(null)
   const [isTranslating, setIsTranslating] = useState(false)
+  const [sourceLanguage, setSourceLanguage] = useState<string | null>(null)
 
   const TRANSLATE_LANGUAGES = [
     { code: "en", label: "English" },
@@ -111,6 +112,7 @@ export default function TranscribedText({
       setTranslatedSummary(null)
       setTargetLangLabel(null)
       setIsTranslating(false)
+      setSourceLanguage(null)
     }
   }, [open, file?.blobPath])
 
@@ -156,6 +158,7 @@ export default function TranscribedText({
           if (result) {
             isRedoingRef.current = false
             setTranscriptionText(result.text)
+            setSourceLanguage(result.language)
             setSummaryText(result.summary)
             setStatus("Succeeded")
             onSuccess?.()
@@ -202,6 +205,7 @@ export default function TranscribedText({
 
         if (result) {
           setTranscriptionText(result.text)
+          setSourceLanguage(result.language)
           setSummaryText(result.summary)
           setStatus("Succeeded")
         } else {
@@ -463,6 +467,23 @@ export default function TranscribedText({
     setActiveMatchIndex(0)
   }
 
+  const resolvedSourceLang = useMemo(() => {
+    if (sourceLanguage) return sourceLanguage
+    if (!transcriptionText) return null
+    if (/[ąčęėįšųūž]/i.test(transcriptionText)) return "lt"
+    if (/[łńśźż]/i.test(transcriptionText)) return "pl"
+    if (/[äöüß]/i.test(transcriptionText)) return "de"
+    // eslint-disable-next-line no-control-regex
+    if (/^[\x00-\x7F\s.,!?'"()-]+$/.test(transcriptionText)) return "en"
+    return null
+  }, [sourceLanguage, transcriptionText])
+
+  const availableLanguages = useMemo(
+    () =>
+      TRANSLATE_LANGUAGES.filter((lang) => lang.code !== resolvedSourceLang),
+    [TRANSLATE_LANGUAGES]
+  )
+
   if (!file) return null
 
   return (
@@ -702,7 +723,7 @@ export default function TranscribedText({
                                 <DropdownMenuSeparator />
                               </>
                             )}
-                            {TRANSLATE_LANGUAGES.map((lang) => (
+                            {availableLanguages.map((lang) => (
                               <DropdownMenuItem
                                 key={lang.code}
                                 onClick={() =>

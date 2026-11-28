@@ -4,6 +4,7 @@ import type { SearchMatch } from "@/types/SearchMatch"
 interface TranscriptPayload {
   text: string
   summary: string | null
+  language: string | null
 }
 
 const RAW_BASE_URL =
@@ -92,6 +93,7 @@ export const fetchTranscript = async (
   return {
     text,
     summary: typeof data.summary === "string" ? data.summary : null,
+    language: typeof data.language === "string" ? data.language : null,
   }
 }
 

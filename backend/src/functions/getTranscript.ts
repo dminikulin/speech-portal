@@ -140,6 +140,11 @@ export async function getTranscript(
       const content = await streamToText(download.readableStreamBody);
       const parsed = JSON.parse(content);
       const combinedText = formatTranscriptWithParagraphs(parsed);
+      const rawLocale: string =
+        parsed?.recognizedPhrases?.[0]?.locale || parsed?.language || '';
+      const baseLanguage = rawLocale
+        ? rawLocale.split('-')[0].toLowerCase()
+        : null;
 
       return {
         status: 200,
@@ -147,6 +152,7 @@ export async function getTranscript(
         jsonBody: {
           text: combinedText,
           summary: typeof parsed?.summary === 'string' ? parsed.summary : null,
+          language: baseLanguage
         },
       };
     }
