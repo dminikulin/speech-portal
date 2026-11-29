@@ -52,6 +52,7 @@ import {
 import { getSignalRConnection } from "@/services/signalR"
 import { cn } from "cn"
 import { Input } from "./ui/input"
+import { usePortalConfig } from "@/hooks/usePortalConfig"
 
 export default function MainContent() {
   const { user } = useAuth()
@@ -72,6 +73,7 @@ export default function MainContent() {
   const [searchQuery, setSearchQuery] = useState("")
   const [keywordMatches, setKeywordMatches] = useState(() => new Map())
   const [isSearching, setIsSearching] = useState(false)
+  const { maxUploadSizeMB } = usePortalConfig()
 
   const handleFileDragOver = (event: ReactDragEvent<HTMLElement>) => {
     if (!Array.from(event.dataTransfer.types).includes("Files")) return
@@ -107,6 +109,14 @@ export default function MainContent() {
       toast.add({
         type: "error",
         description: "Please drop an MP3 or WAV audio file.",
+      })
+      return
+    }
+
+    if (file.size > maxUploadSizeMB * 1024 * 1024) {
+      toast.add({
+        type: "error",
+        description: `File exceeds the ${maxUploadSizeMB} MB upload limit.`,
       })
       return
     }

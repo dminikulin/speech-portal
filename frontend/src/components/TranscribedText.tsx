@@ -43,6 +43,7 @@ import { Field } from "./ui/field"
 import { ButtonGroup } from "./ui/button-group"
 import { Tabs, TabsList, TabsTrigger } from "./ui/tabs"
 import { toast } from "./ui/toast"
+import { usePortalConfig } from "@/hooks/usePortalConfig"
 
 interface TranscribedTextProps {
   file: AudioFileItem | null
@@ -86,6 +87,8 @@ export default function TranscribedText({
   const [isTranslating, setIsTranslating] = useState(false)
   const [sourceLanguage, setSourceLanguage] = useState<string | null>(null)
 
+  const { supportedLanguages, enableAiSummary } = usePortalConfig()
+
   const TRANSLATE_LANGUAGES = [
     { code: "en", label: "English" },
     { code: "lt", label: "Lithuanian" },
@@ -118,7 +121,8 @@ export default function TranscribedText({
 
   const activeTranscript = translatedText ?? transcriptionText
   const activeSummary = translatedSummary ?? summaryText
-  const activeText = isSummaryShown ? activeSummary : activeTranscript
+  const activeText =
+    enableAiSummary && isSummaryShown ? activeSummary : activeTranscript
 
   const trimmedQuery = searchQuery.trim()
 
@@ -480,8 +484,12 @@ export default function TranscribedText({
 
   const availableLanguages = useMemo(
     () =>
-      TRANSLATE_LANGUAGES.filter((lang) => lang.code !== resolvedSourceLang),
-    [TRANSLATE_LANGUAGES]
+      TRANSLATE_LANGUAGES.filter(
+        (lang) =>
+          supportedLanguages.includes(lang.code) &&
+          lang.code !== resolvedSourceLang
+      ),
+    [supportedLanguages, resolvedSourceLang]
   )
 
   if (!file) return null
@@ -529,12 +537,14 @@ export default function TranscribedText({
                     Full transcript
                     {targetLangLabel ? ` (${targetLangLabel})` : ""}
                   </TabsTrigger>
-                  <TabsTrigger
-                    value="summary"
-                    disabled={!summaryText && !isSummarizing}
-                  >
-                    {isSummarizing ? "Summarizing..." : "Summary"}
-                  </TabsTrigger>
+                  {enableAiSummary && (
+                    <TabsTrigger
+                      value="summary"
+                      disabled={!summaryText && !isSummarizing}
+                    >
+                      {isSummarizing ? "Summarizing..." : "Summary"}
+                    </TabsTrigger>
+                  )}
                 </TabsList>
               </Tabs>
               <form
@@ -709,43 +719,49 @@ export default function TranscribedText({
                       >
                         Redo transcription
                       </DropdownMenuItem>
-                      <DropdownMenuSub>
-                        <DropdownMenuSubTrigger className="text-zinc-800 hover:text-zinc-400">
-                          Translate
-                        </DropdownMenuSubTrigger>
-                        <DropdownMenuPortal>
-                          <DropdownMenuSubContent className="w-40">
-                            {targetLangLabel && (
-                              <>
-                                <DropdownMenuItem onClick={handleShowOriginal}>
-                                  Original language
+                      {availableLanguages.length !== 0 && targetLangLabel && (
+                        <DropdownMenuSub>
+                          <DropdownMenuSubTrigger className="text-zinc-800 hover:text-zinc-400">
+                            Translate
+                          </DropdownMenuSubTrigger>
+                          <DropdownMenuPortal>
+                            <DropdownMenuSubContent className="w-40">
+                              {targetLangLabel && (
+                                <>
+                                  <DropdownMenuItem
+                                    onClick={handleShowOriginal}
+                                  >
+                                    Original language
+                                  </DropdownMenuItem>
+                                  <DropdownMenuSeparator />
+                                </>
+                              )}
+                              {availableLanguages.map((lang) => (
+                                <DropdownMenuItem
+                                  key={lang.code}
+                                  onClick={() =>
+                                    handleTranslate(lang.code, lang.label)
+                                  }
+                                >
+                                  {lang.label}
+                                  {targetLangLabel === lang.label && (
+                                    <Check className="ml-auto h-3.5 w-3.5" />
+                                  )}
                                 </DropdownMenuItem>
-                                <DropdownMenuSeparator />
-                              </>
-                            )}
-                            {availableLanguages.map((lang) => (
-                              <DropdownMenuItem
-                                key={lang.code}
-                                onClick={() =>
-                                  handleTranslate(lang.code, lang.label)
-                                }
-                              >
-                                {lang.label}
-                                {targetLangLabel === lang.label && (
-                                  <Check className="ml-auto h-3.5 w-3.5" />
-                                )}
-                              </DropdownMenuItem>
-                            ))}
-                          </DropdownMenuSubContent>
-                        </DropdownMenuPortal>
-                      </DropdownMenuSub>
-                      <DropdownMenuItem
-                        onClick={handleSummarize}
-                        disabled={isSummarizing}
-                        className="text-zinc-800 hover:text-zinc-400"
-                      >
-                        {isSummarizing ? "Summarizing..." : "Summarize"}
-                      </DropdownMenuItem>
+                              ))}
+                            </DropdownMenuSubContent>
+                          </DropdownMenuPortal>
+                        </DropdownMenuSub>
+                      )}
+                      {enableAiSummary && (
+                        <DropdownMenuItem
+                          onClick={handleSummarize}
+                          disabled={isSummarizing}
+                          className="text-zinc-800 hover:text-zinc-400"
+                        >
+                          {isSummarizing ? "Summarizing..." : "Summarize"}
+                        </DropdownMenuItem>
+                      )}
                     </DropdownMenuGroup>
                     <DropdownMenuSeparator></DropdownMenuSeparator>
                     <DropdownMenuGroup>

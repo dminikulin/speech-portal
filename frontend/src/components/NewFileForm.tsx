@@ -15,6 +15,7 @@ import { uploadAudioFile } from "@/services/upload"
 import { toast } from "./ui/toast"
 import { useAuth } from "@/hooks/useAuth"
 import type { AudioFileItem } from "@/types/AudioFileItem"
+import { usePortalConfig } from "@/hooks/usePortalConfig"
 
 interface NewFileFormProps {
   onUploaded: (
@@ -39,6 +40,8 @@ export default function NewFileForm({
   const [isUploading, setIsUploading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const processedDroppedFile = React.useRef<File | null>(null)
+
+  const { maxUploadSizeMB } = usePortalConfig()
 
   const handleOpenChange = React.useCallback((isOpen: boolean) => {
     setOpen(isOpen)
@@ -79,6 +82,13 @@ export default function NewFileForm({
         }
 
         try {
+          if (fileToUpload.size > maxUploadSizeMB * 1024 * 1024) {
+            toast.add({
+              type: "error",
+              description: `File exceeds the ${maxUploadSizeMB} MB upload limit.`,
+            })
+            return
+          }
           await onUploaded(blobPath, "Transcribing")
           toast.add({
             type: "success",
@@ -99,7 +109,7 @@ export default function NewFileForm({
         setIsUploading(false)
       }
     },
-    [handleOpenChange, isUploading, onUploaded, user?.id]
+    [handleOpenChange, isUploading, maxUploadSizeMB, onUploaded, user?.id]
   )
 
   React.useEffect(() => {
