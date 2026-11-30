@@ -3,6 +3,7 @@ import {
   BlobServiceClient,
   StorageSharedKeyCredential,
 } from '@azure/storage-blob';
+import { triggerSearchIndexer } from '../utils/triggerSearchIndexer';
 
 const signalROutput = output.generic({
   type: 'signalR',
@@ -97,6 +98,10 @@ export async function onTranscriptCreated(
   })) {
     await transcriptContainer.getBlobClient(blob.name).deleteIfExists();
   }
+
+  await triggerSearchIndexer().catch((err) =>
+    context.warn('Non-blocking search indexer trigger error:', err),
+  );
 
   context.extraOutputs.set(signalROutput, [
     {
