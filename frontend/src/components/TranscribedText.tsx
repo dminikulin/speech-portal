@@ -719,7 +719,7 @@ export default function TranscribedText({
                       >
                         Redo transcription
                       </DropdownMenuItem>
-                      {availableLanguages.length > 0 || targetLangLabel && (
+                      {(availableLanguages.length > 0 || targetLangLabel) && (
                         <DropdownMenuSub>
                           <DropdownMenuSubTrigger className="text-zinc-800 hover:text-zinc-400">
                             Translate
