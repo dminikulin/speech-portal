@@ -3,6 +3,7 @@ import {
   HttpRequest,
   HttpResponseInit,
   InvocationContext,
+  output,
 } from '@azure/functions';
 import { BlobServiceClient } from '@azure/storage-blob';
 
@@ -20,6 +21,13 @@ function resolveTranscriptJsonPath(userId: string, blobPath: string): string {
   const jsonFileName = withoutUserPrefix.replace(/\.[^/.]+$/, '.json');
   return `${sanitizedUserId}/${jsonFileName}`;
 }
+
+const signalROutput = output.generic({
+  type: 'signalR',
+  name: 'signalRMessages',
+  hubName: 'speechportal',
+  connectionStringSetting: 'AzureSignalRConnectionString',
+});
 
 export async function summarizeTranscript(
   request: HttpRequest,
@@ -169,6 +177,16 @@ export async function summarizeTranscript(
       }
     }
 
+    if (userId && blobPath) {
+      context.extraOutputs.set(signalROutput, [
+        {
+          userId,
+          target: 'summaryReady',
+          arguments: [{ blobPath, summary }],
+        },
+      ]);
+    }
+
     return {
       status: 200,
       headers: { 'Content-Type': 'application/json' },
@@ -188,5 +206,6 @@ app.http('summarizeTranscript', {
   methods: ['POST'],
   authLevel: 'anonymous',
   route: 'transcriptions/summarize',
+  extraOutputs: [signalROutput],
   handler: summarizeTranscript,
 });

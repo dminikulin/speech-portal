@@ -44,6 +44,7 @@ import { ButtonGroup } from "./ui/button-group"
 import { Tabs, TabsList, TabsTrigger } from "./ui/tabs"
 import { toast } from "./ui/toast"
 import { usePortalConfig } from "@/hooks/usePortalConfig"
+import { getSignalRConnection } from "@/services/signalR"
 
 interface TranscribedTextProps {
   file: AudioFileItem | null
@@ -250,6 +251,32 @@ export default function TranscribedText({
       }
     }
   }, [open, user?.id, file?.blobPath, file?.status, startPollingForCompletion])
+
+  useEffect(() => {
+    if (!open || !user?.id || !file?.blobPath) return
+
+    let activeConn: Awaited<ReturnType<typeof getSignalRConnection>> | null =
+      null
+    const currentBlobPath = file.blobPath
+
+    const handleSummaryReady = (data: {
+      blobPath?: string
+      summary?: string
+    }) => {
+      if (data.blobPath === currentBlobPath && data.summary) {
+        setSummaryText(data.summary)
+      }
+    }
+
+    getSignalRConnection(user.id).then((conn) => {
+      activeConn = conn
+      conn.on("summaryReady", handleSummaryReady)
+    })
+
+    return () => {
+      activeConn?.off("summaryReady", handleSummaryReady)
+    }
+  }, [open, user?.id, file?.blobPath])
 
   const handleCopy = async (e: React.MouseEvent<HTMLButtonElement>) => {
     e.currentTarget.blur()

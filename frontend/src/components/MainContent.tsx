@@ -67,6 +67,7 @@ export default function MainContent() {
   const [isDragging, setIsDragging] = useState(false)
   const [droppedFile, setDroppedFile] = useState<File | null>(null)
   const previousStatuses = useRef(new Map<string, AudioFileItem["status"]>())
+  const deletedByCurrentTab = useRef(new Set<string>())
 
   const clearDroppedFile = useCallback(() => setDroppedFile(null), [])
 
@@ -293,6 +294,7 @@ export default function MainContent() {
   useEffect(() => {
     if (!user?.id) return
 
+    let cancelled = false
     let activeConnection: Awaited<
       ReturnType<typeof getSignalRConnection>
     > | null = null
@@ -304,13 +306,47 @@ export default function MainContent() {
       loadFiles()
     }
 
+    const handleFileDeleted = (data: {
+      blobPath?: string
+      fileName?: string
+    }) => {
+      if (!data.blobPath) return
+      const normalizedIncoming = data.blobPath.replace(/^\/?audio-in\//, "")
+
+      setFiles((prev) =>
+        prev.filter(
+          (f) => f.blobPath.replace(/^\/?audio-in\//, "") !== normalizedIncoming
+        )
+      )
+      setSelectedFile((current) =>
+        current?.blobPath.replace(/^\/?audio-in\//, "") === normalizedIncoming
+          ? null
+          : current
+      )
+
+      if (deletedByCurrentTab.current.has(normalizedIncoming)) {
+        return
+      }
+
+      toast.add({
+        type: "info",
+        description: `File ${data.fileName || "audio"} was removed.`,
+      })
+    }
+
     getSignalRConnection(user.id).then((connection) => {
+      if (cancelled) return
       activeConnection = connection
+      connection.off("jobStatusUpdated")
+      connection.off("fileDeleted")
       connection.on("jobStatusUpdated", handleJobStatusUpdated)
+      connection.on("fileDeleted", handleFileDeleted)
     })
 
     return () => {
+      cancelled = true
       activeConnection?.off("jobStatusUpdated", handleJobStatusUpdated)
+      activeConnection?.off("fileDeleted", handleFileDeleted)
     }
   }, [user?.id, loadFiles])
 
@@ -321,12 +357,17 @@ export default function MainContent() {
   const handleDeleteConfirm = async () => {
     if (!fileToDelete || !user?.id) return
 
+    const targetBlobPath = fileToDelete.blobPath
+    const normalizedTarget = targetBlobPath.replace(/^\/?audio-in\//, "")
+    deletedByCurrentTab.current.add(normalizedTarget)
+    setTimeout(() => {
+      deletedByCurrentTab.current.delete(normalizedTarget)
+    }, 15_000)
     setIsDeleting(true)
     try {
-      await deleteAudioFile(fileToDelete.blobPath, user.id)
+      await deleteAudioFile(targetBlobPath, user.id)
 
-      // If the currently open detail panel was the deleted file, close it
-      if (selectedFile?.blobPath === fileToDelete.blobPath) {
+      if (selectedFile?.blobPath === targetBlobPath) {
         setSelectedFile(null)
       }
 
@@ -336,8 +377,9 @@ export default function MainContent() {
       })
 
       setFileToDelete(null)
-      await loadFiles() // Refresh table list
+      await loadFiles()
     } catch (err) {
+      deletedByCurrentTab.current.delete(targetBlobPath)
       toast.add({
         type: "error",
         description: err instanceof Error ? err.message : "Deletion failed",
