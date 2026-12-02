@@ -1,11 +1,4 @@
 {
-  "routes": [
-    {
-      "route": "/api/*",
-      "methods": ["GET", "POST", "DELETE", "OPTIONS"],
-      "rewrite": "https://speechportal-func-app.azurewebsites.net/api/*"
-    }
-  ],
   "globalHeaders": {
     "Cross-Origin-Opener-Policy": "same-origin-allow-popups"
   },

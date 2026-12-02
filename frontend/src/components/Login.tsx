@@ -21,7 +21,7 @@ interface LoginProps {
 
 const API_BASE_URL =
   import.meta.env.VITE_API_BASE_URL ||
-  "https://speechportal-func-app.azurewebsites.net/api"
+  "https://speechportal-func-app.azurewebsites.net"
 
 export default function Login({ onToggleSignup }: LoginProps) {
   const [email, setEmail] = useState("")
