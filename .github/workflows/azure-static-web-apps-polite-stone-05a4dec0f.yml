@@ -32,7 +32,7 @@ jobs:
           api_location: '' # Api source code path - optional
           output_location: 'dist' # Built app content directory - optional
         env:
-          VITE_API_URL: 'https://speechportal-func-app.azurewebsites.net'
+          VITE_API_URL: 'https://speechportal-func-app.azurewebsites.net/api'
           VITE_GOOGLE_CLIENT_ID: '1092078208295-kj29nla8hmfrlhgtua5q7iv7neme8m51.apps.googleusercontent.com'
           ###### End of Repository/Build Configurations ######
 

@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { Button } from "./ui/button"
 import {
   Card,
@@ -13,6 +13,8 @@ import { Label } from "./ui/label"
 import { useAuth } from "@/hooks/useAuth"
 import { validatePassword } from "@/utils/validatePassword"
 import { cn } from "cn"
+import { toast } from "./ui/toast"
+import { GoogleLogin } from "@react-oauth/google"
 
 interface SignupProps {
   onToggleLogin: () => void
@@ -27,7 +29,23 @@ export default function Signup({ onToggleLogin }: SignupProps) {
   const [password, setPassword] = useState("")
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
-  const { login } = useAuth()
+  const [googleButtonWidth, setGoogleButtonWidth] = useState(320)
+  const googleButtonContainerRef = useRef<HTMLDivElement>(null)
+  const { login, loginWithGoogle } = useAuth()
+
+  useEffect(() => {
+    const container = googleButtonContainerRef.current
+    if (!container) return
+
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry) {
+        setGoogleButtonWidth(Math.floor(entry.contentRect.width))
+      }
+    })
+    observer.observe(container)
+
+    return () => observer.disconnect()
+  }, [])
 
   const handleSubmit = async (event: React.SubmitEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -91,15 +109,41 @@ export default function Signup({ onToggleLogin }: SignupProps) {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   className={cn({
-                    "border-red-500 bg-red-50":
-                      error?.startsWith("Password"),
+                    "border-red-500 bg-red-50": error?.startsWith("Password"),
                   })}
                 ></Input>
               </div>
               {error && <p className="text-sm text-red-500">{error}</p>}
-              <Button type="submit" className="w-full" disabled={loading}>
-                {loading ? "Creating account..." : "Sign up"}
-              </Button>
+              <div className="grid gap-2">
+                <Button type="submit" className="w-full" disabled={loading}>
+                  {loading ? "Creating account..." : "Sign up"}
+                </Button>
+                <div ref={googleButtonContainerRef} className="w-full min-w-0">
+                  <GoogleLogin
+                    width={googleButtonWidth}
+                    onSuccess={async (credentialResponse) => {
+                      if (!credentialResponse.credential) return
+                      try {
+                        await loginWithGoogle(credentialResponse.credential)
+                      } catch (err) {
+                        toast.add({
+                          type: "error",
+                          description:
+                            err instanceof Error
+                              ? err.message
+                              : "Google sign-in failed",
+                        })
+                      }
+                    }}
+                    onError={() => {
+                      toast.add({
+                        type: "error",
+                        description: "Google sign-in popup closed or failed.",
+                      })
+                    }}
+                  />
+                </div>
+              </div>
             </div>
           </form>
         </CardContent>

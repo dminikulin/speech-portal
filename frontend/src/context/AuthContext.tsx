@@ -14,9 +14,13 @@ interface AuthContextType {
   isAuthenticated: boolean
 }
 
-const API_URL =
+const RAW_API_URL =
   import.meta.env.VITE_API_URL ||
   "https://speechportal-func-app.azurewebsites.net/api"
+
+const API_URL = RAW_API_URL.replace(/\/+$/, "").endsWith("/api")
+  ? RAW_API_URL.replace(/\/+$/, "")
+  : `${RAW_API_URL.replace(/\/+$/, "")}/api`
 
 const INACTIVITY_TIMEOUT_MS = 60 * 60 * 1000
 const STORAGE_ACTIVITY_KEY = "speechportal_last_activity"

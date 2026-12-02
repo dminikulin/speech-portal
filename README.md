@@ -4,7 +4,7 @@
 
 How it works:
 
-1. Log in or sign up into the portal.
+1. Log in or sign up into the portal (you can do it with your Google account).
 2. Upload the audio file by pressing "Add new transcript" (`.wav` and `.mp3` files are supported)
 3. The transcription job for the file will be started automatically. You can view the file and its transcription status in the file list.
 4. After the transcription job finishes, you'll get a browser notification and you can view the transcript by clicking on the file.
