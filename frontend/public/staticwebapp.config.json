@@ -6,8 +6,11 @@
       "rewrite": "https://speechportal-func-app.azurewebsites.net/api/*"
     }
   ],
+  "globalHeaders": {
+    "Cross-Origin-Opener-Policy": "same-origin-allow-popups"
+  },
   "navigationFallback": {
     "rewrite": "/index.html",
-    "exclude": ["/fonts/*", "*.{png,jpg,jpeg,gif,svg,ico,css,js}"]
+    "exclude": ["/assets/*", "/fonts/*", "*.{png,jpg,jpeg,gif,svg,ico,css,js}"]
   }
 }

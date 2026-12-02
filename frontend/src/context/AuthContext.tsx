@@ -9,9 +9,14 @@ interface AuthContextType {
   user: User | null
   token: string | null
   login: (token: string, user: User) => void
+  loginWithGoogle: (credential: string) => Promise<void>
   logout: () => void
   isAuthenticated: boolean
 }
+
+const API_URL =
+  import.meta.env.VITE_API_URL ||
+  "https://speechportal-func-app.azurewebsites.net/api"
 
 const INACTIVITY_TIMEOUT_MS = 60 * 60 * 1000
 const STORAGE_ACTIVITY_KEY = "speechportal_last_activity"
@@ -57,6 +62,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     localStorage.setItem("speechportal_last_activity", Date.now().toString())
   }
 
+  const loginWithGoogle = async (credential: string) => {
+    const res = await fetch(`${API_URL.replace(/\/+$/, "")}/oauth/google`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ credential }),
+    })
+
+    const data = await res.json()
+    if (!res.ok) {
+      throw new Error(data.error || "Google sign-in failed")
+    }
+
+    login(data.token, data.user)
+  }
+
   const logout = () => {
     setToken(null)
     setUser(null)
@@ -67,7 +87,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <AuthContext.Provider
-      value={{ user, token, login, logout, isAuthenticated: !!token }}
+      value={{
+        user,
+        token,
+        login,
+        loginWithGoogle,
+        logout,
+        isAuthenticated: !!token,
+      }}
     >
       {children}
     </AuthContext.Provider>

@@ -24,9 +24,11 @@ export default function Header() {
             </Button>
           }
         ></DropdownMenuTrigger>
-        <DropdownMenuContent className="w-40" align="start">
+        <DropdownMenuContent className="w-max min-w-40" align="start">
           <DropdownMenuGroup>
-            <DropdownMenuItem disabled>{user?.email}</DropdownMenuItem>
+            <DropdownMenuItem className="whitespace-nowrap" disabled>
+              {user?.email}
+            </DropdownMenuItem>
             <DropdownMenuSeparator></DropdownMenuSeparator>
             <DropdownMenuItem className="text-red-400" onClick={logout}>
               Log out
