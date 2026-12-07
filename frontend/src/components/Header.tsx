@@ -29,15 +29,15 @@ export default function Header() {
           <DropdownMenuGroup>
             {user?.name ? (
               <>
-                <DropdownMenuLabel className="font-semibold whitespace-nowrap text-zinc-800">
+                <DropdownMenuLabel className="font-semibold text-zinc-800">
                   {user.name}
                 </DropdownMenuLabel>
-                <DropdownMenuLabel className="text-xs">{user?.email}</DropdownMenuLabel>
+                <DropdownMenuLabel className="text-xs">
+                  {user?.email}
+                </DropdownMenuLabel>
               </>
             ) : (
-              <DropdownMenuItem className="whitespace-nowrap" disabled>
-                {user?.email}
-              </DropdownMenuItem>
+              <DropdownMenuLabel>{user?.email}</DropdownMenuLabel>
             )}
             <DropdownMenuSeparator></DropdownMenuSeparator>
             <DropdownMenuItem onClick={logout}>Log out</DropdownMenuItem>
