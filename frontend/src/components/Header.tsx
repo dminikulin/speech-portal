@@ -4,6 +4,7 @@ import {
   DropdownMenuContent,
   DropdownMenuGroup,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "./ui/dropdown-menu"
@@ -26,6 +27,14 @@ export default function Header() {
         ></DropdownMenuTrigger>
         <DropdownMenuContent className="w-max min-w-40" align="start">
           <DropdownMenuGroup>
+            {user?.name && (
+              <>
+                <DropdownMenuLabel>{user?.email}</DropdownMenuLabel>
+                <DropdownMenuItem className="whitespace-nowrap" disabled>
+                  {user?.email}
+                </DropdownMenuItem>
+              </>
+            )}
             <DropdownMenuItem className="whitespace-nowrap" disabled>
               {user?.email}
             </DropdownMenuItem>

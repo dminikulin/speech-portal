@@ -2,6 +2,7 @@ import React, { createContext, useEffect, useState } from "react"
 
 interface User {
   id: string
+  name?: string
   email: string
 }
 
