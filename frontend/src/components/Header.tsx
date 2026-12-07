@@ -29,13 +29,10 @@ export default function Header() {
           <DropdownMenuGroup>
             {user?.name ? (
               <>
-                <DropdownMenuItem
-                  className="font-semibold whitespace-nowrap text-zinc-800"
-                  disabled
-                >
+                <DropdownMenuLabel className="font-semibold whitespace-nowrap text-zinc-800">
                   {user.name}
-                </DropdownMenuItem>
-                <DropdownMenuLabel>{user?.email}</DropdownMenuLabel>
+                </DropdownMenuLabel>
+                <DropdownMenuLabel className="text-xs">{user?.email}</DropdownMenuLabel>
               </>
             ) : (
               <DropdownMenuItem className="whitespace-nowrap" disabled>
@@ -43,9 +40,7 @@ export default function Header() {
               </DropdownMenuItem>
             )}
             <DropdownMenuSeparator></DropdownMenuSeparator>
-            <DropdownMenuItem className="text-red-400" onClick={logout}>
-              Log out
-            </DropdownMenuItem>
+            <DropdownMenuItem onClick={logout}>Log out</DropdownMenuItem>
           </DropdownMenuGroup>
         </DropdownMenuContent>
       </DropdownMenu>
