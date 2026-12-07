@@ -29,7 +29,10 @@ export default function Header() {
           <DropdownMenuGroup>
             {user?.name ? (
               <>
-                <DropdownMenuItem className="whitespace-nowrap" disabled>
+                <DropdownMenuItem
+                  className="font-semibold whitespace-nowrap text-zinc-800"
+                  disabled
+                >
                   {user.name}
                 </DropdownMenuItem>
                 <DropdownMenuLabel>{user?.email}</DropdownMenuLabel>
