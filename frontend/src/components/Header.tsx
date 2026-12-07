@@ -27,17 +27,18 @@ export default function Header() {
         ></DropdownMenuTrigger>
         <DropdownMenuContent className="w-max min-w-40" align="start">
           <DropdownMenuGroup>
-            {user?.name && (
+            {user?.name ? (
               <>
-                <DropdownMenuLabel>{user?.email}</DropdownMenuLabel>
                 <DropdownMenuItem className="whitespace-nowrap" disabled>
-                  {user?.email}
+                  {user.name}
                 </DropdownMenuItem>
+                <DropdownMenuLabel>{user?.email}</DropdownMenuLabel>
               </>
+            ) : (
+              <DropdownMenuItem className="whitespace-nowrap" disabled>
+                {user?.email}
+              </DropdownMenuItem>
             )}
-            <DropdownMenuItem className="whitespace-nowrap" disabled>
-              {user?.email}
-            </DropdownMenuItem>
             <DropdownMenuSeparator></DropdownMenuSeparator>
             <DropdownMenuItem className="text-red-400" onClick={logout}>
               Log out
